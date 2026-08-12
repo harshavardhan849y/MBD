@@ -13,6 +13,7 @@ import {
   generateComparisonMatrix,
   validateModelOrchestration,
 } from "@/lib/orchestrator";
+import { performWebSearch, requiresWebSearch } from "@/lib/search";
 import type { ModelResponseResult, OrchestrationMode } from "@/lib/types";
 
 export const maxDuration = 60;
@@ -362,6 +363,11 @@ export async function POST(request: Request) {
           try {
             finalUser = (await updateUserMemoryFromMessage(user.id, safeMessage)) ?? user;
 
+            let searchSources: any[] = [];
+            if (requiresWebSearch(safeMessage, mode)) {
+              searchSources = await performWebSearch(safeMessage);
+            }
+
             // Single Model Flow
             if (selectedModels.length === 1 && orchestrationMode === "single") {
               let partialReply = "";
@@ -376,6 +382,8 @@ export async function POST(request: Request) {
                   action: "default",
                   signal,
                   model: selectedModels[0],
+                  searchSources,
+                  customApiKey: user.customApiKey || user.openaiApiKey,
                 },
                 async (chunk) => {
                   controller.enqueue(encoder.encode(toSse("chunk", { text: chunk })));
@@ -391,6 +399,7 @@ export async function POST(request: Request) {
                   feedback: null,
                   model: selectedModels[0],
                   orchestrationMode: "single",
+                  sources: searchSources.length > 0 ? searchSources : undefined,
                 };
                 finalChat = await upsertChat({
                   chatId: requestedChat?.id ?? null,

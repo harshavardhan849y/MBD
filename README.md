@@ -1,37 +1,39 @@
-# MDB
+# MBD AI Companion
 
-MDB is a supportive multilingual AI workspace built with Next.js. It includes a clean glassmorphism UI, email OTP auth, guest preview mode, custom AI naming, saved chat history, public share links, smart chat modes, reply controls, memory, mood-aware behavior, and browser voice input/output.
+MBD is a supportive, multi-model multilingual AI workspace built with Next.js 16, React 19, TypeScript, and Tailwind CSS v4. It features real-time SSE chat streaming across 8+ LLM models (OpenAI, Google Gemini, Anthropic Claude, Meta Llama, DeepSeek R1, Grok), multi-model parallel orchestration, email OTP authentication, guest preview mode, custom AI persona naming, saved conversation history, public share links, smart chat modes, reply length controls, memory fact extraction, mood detection, and browser speech input/output.
 
 ## What is included
 
 - Clean landing, login, and sign-up pages
-- User-defined AI naming inside the profile workspace after login
+- User-defined AI naming inside the profile workspace
 - Email OTP authentication with real SMTP or Resend delivery
-- Supabase Google OAuth and Supabase email OTP when `NEXT_PUBLIC_SUPABASE_URL` and a publishable key are configured
-- Optional Supabase-backed MDB data storage for users, chats, sessions, shares, and OTP state
-- Stable account linking through Supabase auth user ids, not only email matching
-- Guest preview mode so the app stays usable while providers are still being wired
-- MDB workspace with:
-  - calm / productivity / coding / general chat modes
-  - memory tags based on past conversations
-  - mood-aware response shaping
-  - regenerate / make shorter / make detailed reply controls
-  - thumbs up / thumbs down feedback
-  - saved history
-  - searchable conversation list
-  - public share links
-  - voice input and text-to-speech in supported browsers
-- OpenAI-backed replies when `OPENAI_API_KEY` is set
-- Local demo AI fallback when no key is configured
+- Supabase Google OAuth and email OTP session handling
+- Supabase PostgreSQL data storage for users, chats, sessions, shares, OTPs, and rate limits
+- Guest preview trial mode (10-message trial with IP rate limiting)
+- MBD workspace with:
+  - Calm / Productivity / Coding / General chat modes
+  - Parallel Multi-Model execution (up to 5 models simultaneously) with comparative matrix and synthesis
+  - Memory fact extraction based on past conversations
+  - Mood-aware response shaping
+  - Regenerate / make shorter / make detailed reply controls
+  - Thumbs up / thumbs down feedback per message
+  - Saved history with client-side search filtering
+  - Public share links with unguessable tokens
+  - Speech recognition input and text-to-speech output in supported browsers
+  - Code artifacts with live sandboxed HTML/JS preview
+  - Citation source cards with favicons
+- OpenRouter multi-provider API completions (with automatic retries & local fallback)
 
 ## Tech stack
 
-- Next.js App Router
+- Next.js 16 App Router
 - React 19
+- TypeScript 5.9
 - Tailwind CSS v4
-- Supabase PostgreSQL persistence through service-role tables in `supabase/schema.sql`
-- Nodemailer for OTP delivery
-- OpenAI SDK for live AI responses
+- Supabase PostgreSQL persistence (`supabase/schema.sql`)
+- Nodemailer / Resend for OTP email delivery
+- OpenAI SDK targeting OpenRouter API gateway
+- Node.js Native Test Runner (`npm test`)
 
 ## Quick start
 
@@ -47,74 +49,56 @@ npm install
 cp .env.example .env.local
 ```
 
-3. Optional: set your OpenAI and SMTP credentials in `.env.local`
+3. Set your credentials in `.env.local` (`OPENROUTER_API_KEY`, Supabase URL/Keys, SMTP credentials)
 
-4. Start the app
+4. Run unit tests
+
+```bash
+npm test
+```
+
+5. Start the development server
 
 ```bash
 npm run dev
 ```
 
-5. Open [http://localhost:3000](http://localhost:3000)
+6. Open [http://localhost:3000](http://localhost:3000)
 
 ## Environment variables
 
-### AI
+### AI & LLM Gateway
 
-- `OPENAI_API_KEY`: enables real MDB responses
-- `OPENAI_MODEL`: optional override, defaults to `gpt-4o-mini`
+- `OPENROUTER_API_KEY`: Primary API key for multi-provider AI completions
+- `OPENAI_API_KEY`: Alternative API key fallback for OpenAI models
+- `OPENAI_MODEL`: Optional default model override (defaults to `meta-llama/llama-3.3-70b-instruct:free`)
+- `NEXT_PUBLIC_SITE_URL`: Base URL for OpenRouter HTTP headers (e.g. `http://localhost:3000`)
 
-### Supabase Auth
+### Supabase Auth & PostgreSQL
 
-- `NEXT_PUBLIC_SUPABASE_URL`
-- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
+- `NEXT_PUBLIC_SUPABASE_URL`: Base URL of your Supabase instance
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Public client publishable key
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Legacy anonymous client key (optional fallback)
+- `SUPABASE_SERVICE_ROLE_KEY`: Privileged server-side key for database CRUD operations
 
-MDB also accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` for compatibility, but Supabase now recommends a publishable key.
-Use the base project URL such as `https://your-project.supabase.co`, not the `/rest/v1/` endpoint.
+### Email OTP Delivery
 
-### Email OTP
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SECURE`
+- `RESEND_API_KEY`, `RESEND_FROM`
 
-- `SMTP_HOST`
-- `SMTP_PORT`
-- `SMTP_USER`
-- `SMTP_PASS`
-- `SMTP_FROM`
-- `SMTP_SECURE`
-- `RESEND_API_KEY`
-- `RESEND_FROM`
+Configure either SMTP or Resend for OTP passcode delivery.
 
-Configure either SMTP or Resend for OTP delivery. MDB no longer exposes OTP codes in the interface.
+## Database Setup
 
-## Storage modes
-
-- MDB stores app data in Supabase only.
-- Apply [`supabase/schema.sql`](./supabase/schema.sql) and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
-
-## Local To Supabase Migration
-
-1. Apply [`supabase/schema.sql`](./supabase/schema.sql) in your Supabase project
-2. Set `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`
-3. Preview the import:
-
-```bash
-npm run migrate:supabase:dry
-```
-
-4. Run the real migration:
-
-```bash
-npm run migrate:supabase
-```
-
-The migration is idempotent on row ids, so rerunning it is safe for the same dataset.
+1. Apply [`supabase/schema.sql`](./supabase/schema.sql) in your Supabase SQL Editor to create all 6 required tables, indexes, and RLS policies.
+2. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`.
 
 ## Known Limitations & Roadmap
 
-See [`KNOWN_LIMITATIONS.md`](./KNOWN_LIMITATIONS.md) for documented features that have infrastructure prepared but are not yet wired into the UI (workspace multi-tenancy, normalized message storage, file uploads, Apple/Phone sign-in).
+See [`KNOWN_LIMITATIONS.md`](./KNOWN_LIMITATIONS.md) for documented features that have infrastructure prepared but are not yet wired into the UI (workspace multi-tenancy, normalized 3NF message storage, binary cloud file storage, Apple/Phone sign-in).
 
 ## Notes
 
-- All data is stored in Supabase PostgreSQL (local JSON storage is fully deprecated)
+- All data is stored in Supabase PostgreSQL
 - Voice input depends on browser speech-recognition support
 - Public shares are live snapshots that stay updated when the original chat changes

@@ -18,6 +18,29 @@ export const openRouterClient = apiKey
     })
   : null;
 
+/**
+ * Dynamic AI Client resolver: returns a client initialized with the user's custom API key
+ * if provided, or falls back to the server's default OpenRouter client.
+ */
+export function getAiClient(userApiKey?: string): OpenAI | null {
+  if (userApiKey && userApiKey.trim()) {
+    const isBaseOpenRouter = userApiKey.startsWith("sk-or-");
+    return new OpenAI({
+      baseURL: isBaseOpenRouter ? "https://openrouter.ai/api/v1" : undefined,
+      apiKey: userApiKey.trim(),
+      defaultHeaders: isBaseOpenRouter
+        ? {
+            "HTTP-Referer": siteUrl,
+            "X-Title": siteName,
+          }
+        : undefined,
+      maxRetries: 2,
+      timeout: 45000,
+    });
+  }
+  return openRouterClient;
+}
+
 export const DEFAULT_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
 
 export function isAiConfigured(): boolean {
@@ -83,6 +106,7 @@ export function buildSystemPrompt(input: {
   mood: MoodTag | null;
   memory: string[];
   action?: "default" | "regenerate" | "shorter" | "detailed";
+  searchSources?: { title: string; url: string; domain: string; snippet: string }[];
 }): string {
   const safeUserName = sanitizePromptText(input.userName || "User");
   const safeAiName = sanitizePromptText(input.aiName || "MDB");
@@ -95,6 +119,10 @@ export function buildSystemPrompt(input: {
     ? `Useful ongoing context about ${safeUserName}: ${safeMemory.join("; ")}. Reference it subtly when relevant.`
     : `No saved long-term memory yet for ${safeUserName}.`;
 
+  const searchLine = input.searchSources && input.searchSources.length > 0
+    ? `Real-Time Web Search Context:\n${input.searchSources.map((s, idx) => `[Source ${idx + 1}: ${s.domain}] (${s.title}): ${s.snippet}`).join("\n")}\nUse these web sources to provide accurate, up-to-date information.`
+    : "";
+
   return `
 You are ${safeAiName}, an intelligent, empathetic, multilingual AI companion.
 You understand and respond fluently in the user's language (including mixed languages like Hinglish, Spanish, etc.).
@@ -105,6 +133,7 @@ Guidelines:
 - ${moodInstruction(input.mood)}
 - ${memoryLine}
 - ${actionInstruction(input.action ?? "default")}
+${searchLine ? `- ${searchLine}` : ""}
 
 Formatting & Tone:
 - Sound human, grounded, and clear.
@@ -123,12 +152,29 @@ function buildMessages(input: {
   action?: "default" | "regenerate" | "shorter" | "detailed";
   messages: Message[];
   previousAssistantReply?: string;
+  searchSources?: { title: string; url: string; domain: string; snippet: string }[];
 }): OpenAI.Chat.Completions.ChatCompletionMessageParam[] {
   const systemPrompt = buildSystemPrompt(input);
-  const history: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = input.messages.map((msg) => ({
-    role: msg.role === "assistant" ? "assistant" : "user",
-    content: msg.content,
-  }));
+  const history: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = input.messages.map((msg) => {
+    if (msg.role === "user" && msg.attachments && msg.attachments.some((a) => a.type === "image")) {
+      const imageParts = msg.attachments
+        .filter((a) => a.type === "image" && (a.url || a.dataUrl))
+        .map((a) => ({
+          type: "image_url" as const,
+          image_url: { url: a.url || a.dataUrl || "" },
+        }));
+
+      return {
+        role: "user" as const,
+        content: [{ type: "text" as const, text: msg.content }, ...imageParts],
+      };
+    }
+
+    return {
+      role: msg.role === "assistant" ? "assistant" : "user",
+      content: msg.content,
+    };
+  });
 
   if (input.action && input.action !== "default" && input.previousAssistantReply) {
     history.push({ role: "assistant", content: input.previousAssistantReply });
@@ -171,6 +217,7 @@ export async function generateAssistantReply(input: {
   previousAssistantReply?: string;
   model?: string;
   signal?: AbortSignal;
+  searchSources?: { title: string; url: string; domain: string; snippet: string }[];
 }): Promise<string> {
   const latestMessage = input.messages.at(-1)?.content ?? "";
 
@@ -220,13 +267,16 @@ export async function generateAssistantReplyStream(
     previousAssistantReply?: string;
     model?: string;
     signal?: AbortSignal;
+    searchSources?: { title: string; url: string; domain: string; snippet: string }[];
+    customApiKey?: string;
   },
   onChunk: (chunk: string) => void | Promise<void>
 ): Promise<string> {
   const latestMessage = input.messages.at(-1)?.content ?? "";
   const fallback = localFallback({ message: latestMessage, mode: input.mode, mood: input.mood, aiName: input.aiName });
 
-  if (!openRouterClient) {
+  const primaryClient = getAiClient(input.customApiKey);
+  if (!primaryClient) {
     const parts = fallback.match(/.{1,30}(\s|$)/g) ?? [fallback];
     for (const part of parts) {
       await onChunk(part);
@@ -237,40 +287,49 @@ export async function generateAssistantReplyStream(
   let attempts = 0;
   const maxAttempts = 2;
 
-  while (attempts < maxAttempts) {
-    try {
-      attempts++;
-      const stream = await openRouterClient.chat.completions.create(
-        {
-          model: input.model ?? DEFAULT_MODEL,
-          messages: buildMessages(input),
-          stream: true,
-          temperature: 0.7,
-        },
-        { signal: input.signal }
-      );
+  // Try custom user key first, fallback to server key if user key encounters error
+  const clientsToTry = [primaryClient];
+  if (input.customApiKey && openRouterClient && primaryClient !== openRouterClient) {
+    clientsToTry.push(openRouterClient);
+  }
 
-      let fullText = "";
-      for await (const chunk of stream) {
-        const delta = chunk.choices[0]?.delta?.content;
-        if (delta) {
-          fullText += delta;
-          await onChunk(delta);
+  for (const client of clientsToTry) {
+    attempts = 0;
+    while (attempts < maxAttempts) {
+      try {
+        attempts++;
+        const stream = await client.chat.completions.create(
+          {
+            model: input.model ?? DEFAULT_MODEL,
+            messages: buildMessages(input),
+            stream: true,
+            temperature: 0.7,
+          },
+          { signal: input.signal }
+        );
+
+        let fullText = "";
+        for await (const chunk of stream) {
+          const delta = chunk.choices[0]?.delta?.content;
+          if (delta) {
+            fullText += delta;
+            await onChunk(delta);
+          }
         }
-      }
-      return fullText.trim() || fallback;
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") throw err;
-      if (attempts >= maxAttempts) {
-        console.error(`[OpenRouter Stream Error after ${attempts} attempts]`, err);
-        const parts = fallback.match(/.{1,30}(\s|$)/g) ?? [fallback];
-        for (const part of parts) {
-          await onChunk(part);
+        return fullText.trim() || fallback;
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") throw err;
+        if (attempts >= maxAttempts && client === clientsToTry[clientsToTry.length - 1]) {
+          console.error(`[OpenRouter Stream Error after ${attempts} attempts]`, err);
+          const parts = fallback.match(/.{1,30}(\s|$)/g) ?? [fallback];
+          for (const part of parts) {
+            await onChunk(part);
+          }
+          return fallback;
         }
-        return fallback;
+        // Wait 1s before retry
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
-      // Wait 1s before retry
-      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
 

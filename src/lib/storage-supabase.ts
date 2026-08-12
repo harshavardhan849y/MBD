@@ -906,3 +906,65 @@ export async function setMessageFeedback(input: {
     ),
   });
 }
+
+export async function getUserFolders(userId: string): Promise<import("./types").ChatFolder[]> {
+  const client = createServerSupabaseClient();
+  const { data, error } = await (client
+    .from("mdb_folders" as any)
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: true }) as any);
+
+  if (error) return [];
+  return ((data as any[]) || []).map((row: any) => ({
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    color: row.color,
+    icon: row.icon,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function createFolder(userId: string, name: string, color = "#6366F1"): Promise<import("./types").ChatFolder> {
+  const client = createServerSupabaseClient();
+  const id = nanoid(12);
+  const now = new Date().toISOString();
+
+  const { data, error } = await (client
+    .from("mdb_folders" as any)
+    .insert({
+      id,
+      user_id: userId,
+      name,
+      color,
+      created_at: now,
+      updated_at: now,
+    })
+    .select()
+    .single() as any);
+
+  if (error) throw error;
+  const row = data as any;
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    color: row.color,
+    icon: row.icon,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function deleteFolder(userId: string, folderId: string): Promise<boolean> {
+  const client = createServerSupabaseClient();
+  const { error } = await client
+    .from("mdb_folders")
+    .delete()
+    .eq("id", folderId)
+    .eq("user_id", userId);
+
+  return !error;
+}

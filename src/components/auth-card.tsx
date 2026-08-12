@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Phone, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -61,27 +61,31 @@ async function readResponse(response: Response) {
   };
 }
 
-function getFriendlySupabaseError(message: string) {
+function getFriendlySupabaseError(message: string, isSignup?: boolean) {
   const lowered = message.toLowerCase();
 
+  if (lowered.includes("signups not allowed") || lowered.includes("user not found") || lowered.includes("not found")) {
+    return "No account found with this email. Please sign up to create a new account.";
+  }
+
+  if (lowered.includes("already registered") || lowered.includes("user already exists") || lowered.includes("already exists")) {
+    return "An account with this email already exists. Please log in instead.";
+  }
+
   if (lowered.includes("rate limit")) {
-    return "Too many attempts just now. Please wait a moment and try again.";
+    return "Too many sign-in attempts. Please wait 60 seconds and try again.";
   }
 
   if (lowered.includes("invalid login credentials") || lowered.includes("token has expired") || lowered.includes("invalid token")) {
-    return "That code looks invalid or expired. Please request a fresh one.";
+    return "That 6-digit code looks invalid or expired. Please check your email or request a new code.";
   }
 
   if (lowered.includes("email not confirmed")) {
-    return "Your email is not confirmed yet. Please use the latest code we sent.";
-  }
-
-  if (lowered.includes("user already registered")) {
-    return "An account already exists for that email. Try logging in instead.";
+    return "Your email is not confirmed yet. Use the latest code or sign-in link sent to your email.";
   }
 
   if (lowered.includes("signup is disabled")) {
-    return "Email sign-up is disabled in Supabase right now.";
+    return "Email registration is temporarily disabled.";
   }
 
   return message;
@@ -89,8 +93,9 @@ function getFriendlySupabaseError(message: string) {
 
 export function AuthCard({ mode, initialPrompt }: AuthCardProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [stage, setStage] = useState<"details" | "verify">("details");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,7 +199,7 @@ export function AuthCard({ mode, initialPrompt }: AuthCardProps) {
         setMessage(result.payload?.message ?? `Code sent to ${trimmedEmail}. Check your inbox.`);
         setStage("verify");
       } catch (requestError) {
-        const nextMessage = requestError instanceof Error ? getFriendlySupabaseError(requestError.message) : "Could not send the code.";
+        const nextMessage = requestError instanceof Error ? getFriendlySupabaseError(requestError.message, isSignup) : "Could not send the code.";
         setError(
           nextMessage.includes("not configured")
             ? "Auth is not configured yet. Add Supabase or SMTP credentials to enable sign-in."
@@ -323,7 +328,7 @@ export function AuthCard({ mode, initialPrompt }: AuthCardProps) {
     : `/signup${trimmedPrompt ? `?prompt=${encodeURIComponent(trimmedPrompt)}` : ""}`;
 
   return (
-    <div className="relative z-10 w-full max-w-[460px] rounded-[28px] border border-[var(--border-strong)] bg-[var(--panel)] backdrop-blur-2xl p-8 sm:p-9 shadow-2xl animate-in fade-in zoom-in-95 duration-200 font-sans text-main">
+    <div className="relative z-10 w-full max-w-[460px] min-h-[580px] sm:min-h-[620px] flex flex-col justify-between rounded-[28px] border border-[var(--border-strong)] bg-[var(--panel)] backdrop-blur-2xl p-8 sm:p-9 shadow-2xl animate-in fade-in zoom-in-95 duration-200 font-sans text-main">
       {/* Modal Header */}
       <div className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2.5 text-base font-bold text-main">
@@ -443,8 +448,24 @@ export function AuthCard({ mode, initialPrompt }: AuthCardProps) {
       ) : null}
 
       {error ? (
-        <div className="mt-4 rounded-2xl bg-red-500/10 p-3.5 text-xs font-medium text-red-400 border border-red-500/20 leading-relaxed">
-          {error}
+        <div className="mt-4 rounded-2xl bg-red-500/10 p-3.5 text-xs font-medium text-red-400 border border-red-500/20 leading-relaxed flex flex-col gap-2">
+          <span>{error}</span>
+          {error.includes("No account found") && (
+            <Link
+              href={`/signup${trimmedPrompt ? `?prompt=${encodeURIComponent(trimmedPrompt)}` : ""}`}
+              className="inline-flex items-center justify-center rounded-xl bg-red-500/20 px-3.5 py-1.5 text-xs font-bold text-red-200 hover:bg-red-500/30 transition-colors w-fit"
+            >
+              👉 Click here to Sign Up
+            </Link>
+          )}
+          {error.includes("already exists") && (
+            <Link
+              href={`/login${trimmedPrompt ? `?prompt=${encodeURIComponent(trimmedPrompt)}` : ""}`}
+              className="inline-flex items-center justify-center rounded-xl bg-red-500/20 px-3.5 py-1.5 text-xs font-bold text-red-200 hover:bg-red-500/30 transition-colors w-fit"
+            >
+              👉 Click here to Log In
+            </Link>
+          )}
         </div>
       ) : null}
 

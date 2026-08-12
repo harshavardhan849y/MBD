@@ -75,13 +75,48 @@ create table if not exists public.mdb_auth_limits (
 
 create index if not exists mdb_auth_limits_email_scope_idx on public.mdb_auth_limits (email, scope);
 
--- Row Level Security (RLS) Enablement & Basic Policies
+-- 7. Chat Folders Table (Phase 2.4 Workspace Multi-Tenancy)
+create table if not exists public.mdb_folders (
+  id text primary key,
+  user_id text not null references public.mdb_users(id) on delete cascade,
+  name text not null,
+  color text default '#6366F1',
+  icon text default 'folder',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists mdb_folders_user_idx on public.mdb_folders (user_id);
+
+-- 8. User Workspaces Table (Phase 2.4 Multi-Tenancy)
+create table if not exists public.mdb_workspaces (
+  id text primary key,
+  user_id text not null references public.mdb_users(id) on delete cascade,
+  name text not null,
+  slug text not null,
+  icon text default 'briefcase',
+  is_default boolean default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists mdb_workspaces_user_idx on public.mdb_workspaces (user_id);
+
+-- Row Level Security (RLS) Enablement & Granular Policies
 alter table public.mdb_users enable row level security;
 alter table public.mdb_sessions enable row level security;
 alter table public.mdb_chats enable row level security;
 alter table public.mdb_shares enable row level security;
 alter table public.mdb_otp_records enable row level security;
 alter table public.mdb_auth_limits enable row level security;
+alter table public.mdb_folders enable row level security;
+alter table public.mdb_workspaces enable row level security;
 
--- Basic RLS Policies (for anon/authenticated key usage; Service Role bypasses these)
+-- RLS Policies for Client-side Direct Access (Defense-in-depth behind Service Role)
 create policy "Public read for shares" on public.mdb_shares for select using (true);
+create policy "Users read own chats" on public.mdb_chats for select using (auth.uid()::text = user_id);
+create policy "Users insert own chats" on public.mdb_chats for insert with check (auth.uid()::text = user_id);
+create policy "Users update own chats" on public.mdb_chats for update using (auth.uid()::text = user_id);
+create policy "Users delete own chats" on public.mdb_chats for delete using (auth.uid()::text = user_id);
+create policy "Users access own folders" on public.mdb_folders for all using (auth.uid()::text = user_id);
+create policy "Users access own workspaces" on public.mdb_workspaces for all using (auth.uid()::text = user_id);

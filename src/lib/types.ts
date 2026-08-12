@@ -124,6 +124,27 @@ export interface SharedChat {
   messages: Message[];
 }
 
+export interface ChatFolder {
+  id: string;
+  userId: string;
+  name: string;
+  color?: string;
+  icon?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserWorkspace {
+  id: string;
+  userId: string;
+  name: string;
+  slug: string;
+  icon?: string;
+  isDefault?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type ModelStatus = "connected" | "testing" | "disabled" | "error";
 
 export interface ModelCapabilities {

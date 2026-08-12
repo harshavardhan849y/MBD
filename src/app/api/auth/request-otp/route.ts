@@ -14,20 +14,42 @@ export async function POST(request: Request) {
 
     const supabase = await createClient();
 
+    const origin = request.headers.get("origin") || process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
     // Supabase handles the email dispatch and rate limits internally.
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
         shouldCreateUser: mode === "signup",
-        // Force Supabase to append the secure ?code= parameter to this exact URL
-        emailRedirectTo: "http://localhost:3000/auth/callback",
+        // Dynamically resolve callback URL for mobile/production deployments
+        emailRedirectTo: `${origin}/auth/callback`,
       },
     });
 
     if (error) {
       console.error("[OTP Request Error]:", error.message);
-      // Masking specific user enumeration errors is handled by Supabase settings, 
-      // but we pass the status through.
+      const msg = error.message.toLowerCase();
+
+      if (mode === "login" && (msg.includes("signups not allowed") || msg.includes("user not found") || msg.includes("not found"))) {
+        return NextResponse.json(
+          {
+            error: "No account found with this email address. Please sign up first.",
+            suggestSignup: true,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (mode === "signup" && (msg.includes("already registered") || msg.includes("already exists"))) {
+        return NextResponse.json(
+          {
+            error: "An account with this email already exists. Please log in instead.",
+            suggestLogin: true,
+          },
+          { status: 400 }
+        );
+      }
+
       return NextResponse.json({ error: error.message }, { status: error.status || 400 });
     }
 

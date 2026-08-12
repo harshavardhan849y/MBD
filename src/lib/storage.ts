@@ -88,3 +88,7 @@ export const setMessageFeedback = (input: {
   messageId: string;
   feedback: MessageFeedback | null;
 }) => supabase.setMessageFeedback(input);
+
+export const getUserFolders = supabase.getUserFolders;
+export const createFolder = supabase.createFolder;
+export const deleteFolder = supabase.deleteFolder;

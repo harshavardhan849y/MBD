@@ -65,7 +65,15 @@ export default async function HistoryPage() {
                 </article>
               ))
             ) : (
-              <div className="surface-soft px-4 py-5 text-sm text-muted">No saved chats yet.</div>
+              <div className="surface-soft px-6 py-8 text-center rounded-3xl border border-[var(--border)] flex flex-col items-center">
+                <p className="text-base font-bold text-main">No saved chats yet</p>
+                <p className="mt-1 text-xs text-soft max-w-sm">
+                  Start a new conversation with MBD AI to explore multi-model assistance, web search, and document analysis.
+                </p>
+                <Link href="/" className="button-primary mt-4">
+                  Start New Chat
+                </Link>
+              </div>
             )}
           </div>
         </div>
