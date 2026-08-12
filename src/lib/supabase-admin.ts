@@ -14,13 +14,12 @@ export function getServerSupabaseConfig() {
   return {
     url: normalizeSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL),
     serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
-    storageEnabled: process.env.MDB_USE_SUPABASE_STORAGE === "true",
   };
 }
 
 export function isServerSupabaseStorageEnabled() {
-  const { url, serviceRoleKey, storageEnabled } = getServerSupabaseConfig();
-  return Boolean(storageEnabled && url && serviceRoleKey);
+  const { url, serviceRoleKey } = getServerSupabaseConfig();
+  return Boolean(url && serviceRoleKey);
 }
 
 let adminClient: SupabaseClient<SupabaseDatabase> | null = null;

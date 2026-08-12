@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { clearUserSession } from "@/lib/auth";
+import { clearUserSession } from "@/lib/session";
 
 export async function POST() {
   try {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Share2 } from "lucide-react";
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { getChatsForUser } from "@/lib/storage";
 import { formatTimestamp } from "@/lib/utils";
 

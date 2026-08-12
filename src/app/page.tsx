@@ -1,6 +1,6 @@
 import { LandingPage } from "@/components/landing-page";
 import { Workspace } from "@/components/workspace";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { isAiConfigured } from "@/lib/ai";
 import { getChatsForUser } from "@/lib/storage";
 

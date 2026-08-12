@@ -1,15 +1,30 @@
 import type { Metadata } from "next";
+import { Space_Grotesk, Inter } from "next/font/google";
 
 import "@/app/globals.css";
 import { ThemeRoot } from "@/components/theme-root";
 
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-body",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "MDB",
-    template: "%s | MDB",
+    default: "MBD AI — Advanced Multi-Model Workspace",
+    template: "%s | MBD AI",
   },
   description:
-    "MDB is a supportive multilingual AI workspace with OTP sign-in, voice, saved history, and shareable conversations.",
+    "MBD AI is a production-grade multi-model AI workspace with parallel model execution, custom model library, voice input, and shareable conversations.",
 };
 
 export default function RootLayout({
@@ -18,14 +33,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${spaceGrotesk.variable} ${inter.variable}`}
+    >
+      <head>
         <script
           dangerouslySetInnerHTML={{
-            __html:
-              "try{var theme=localStorage.getItem('mdb-theme');if(theme){document.documentElement.dataset.theme=theme;}}catch(e){}",
+            __html: `(function(){try{var t=localStorage.getItem('mdb-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;}else if(t==='system'){document.documentElement.dataset.theme=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}else{document.documentElement.dataset.theme='light';}}catch(e){document.documentElement.dataset.theme='light';}})();`,
           }}
         />
+      </head>
+      <body>
         <ThemeRoot>{children}</ThemeRoot>
       </body>
     </html>

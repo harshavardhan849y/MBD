@@ -10,4 +10,8 @@ coverage
 .env.development.local
 .env.test.local
 .env.production.local
-data/mdb-db.json
+
+.tmp-react-types/
+tsconfig.tsbuildinfo
+globals_tail.txt
+write_css.ps1

@@ -29,8 +29,7 @@ MDB is a supportive multilingual AI workspace built with Next.js. It includes a 
 - Next.js App Router
 - React 19
 - Tailwind CSS v4
-- Local JSON persistence in `data/mdb-db.json`
-- Optional Supabase server-side persistence through service-role tables in `supabase/schema.sql`
+- Supabase PostgreSQL persistence through service-role tables in `supabase/schema.sql`
 - Nodemailer for OTP delivery
 - OpenAI SDK for live AI responses
 
@@ -70,11 +69,9 @@ npm run dev
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `MDB_USE_SUPABASE_STORAGE=true`
 
 MDB also accepts `NEXT_PUBLIC_SUPABASE_ANON_KEY` for compatibility, but Supabase now recommends a publishable key.
 Use the base project URL such as `https://your-project.supabase.co`, not the `/rest/v1/` endpoint.
-Only turn on `MDB_USE_SUPABASE_STORAGE` after you apply [`supabase/schema.sql`](./supabase/schema.sql).
 
 ### Email OTP
 
@@ -91,9 +88,8 @@ Configure either SMTP or Resend for OTP delivery. MDB no longer exposes OTP code
 
 ## Storage modes
 
-- Default: MDB stores app data locally in `data/mdb-db.json`
-- Production-ready option: apply [`supabase/schema.sql`](./supabase/schema.sql), set `SUPABASE_SERVICE_ROLE_KEY`, then set `MDB_USE_SUPABASE_STORAGE=true`
-- Auth can use Supabase even while MDB data is still local; the new storage adapter lets you move both paths cleanly when you are ready
+- MDB stores app data in Supabase only.
+- Apply [`supabase/schema.sql`](./supabase/schema.sql) and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
 
 ## Local To Supabase Migration
 
@@ -111,18 +107,14 @@ npm run migrate:supabase:dry
 npm run migrate:supabase
 ```
 
-5. After that, enable:
-
-```bash
-MDB_USE_SUPABASE_STORAGE=true
-```
-
 The migration is idempotent on row ids, so rerunning it is safe for the same dataset.
+
+## Known Limitations & Roadmap
+
+See [`KNOWN_LIMITATIONS.md`](./KNOWN_LIMITATIONS.md) for documented features that have infrastructure prepared but are not yet wired into the UI (workspace multi-tenancy, normalized message storage, file uploads, Apple/Phone sign-in).
 
 ## Notes
 
-- Chat data is stored locally in `data/mdb-db.json`
-- When `MDB_USE_SUPABASE_STORAGE=true`, MDB stores chats, users, shares, sessions, OTPs, and auth limits in Supabase instead
-- Google and SMS options are surfaced in the auth UI, but their backend providers are not wired yet
+- All data is stored in Supabase PostgreSQL (local JSON storage is fully deprecated)
 - Voice input depends on browser speech-recognition support
 - Public shares are live snapshots that stay updated when the original chat changes

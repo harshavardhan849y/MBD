@@ -20,6 +20,7 @@ import type {
   Session,
   SharedChat,
   Message,
+  ModelOption,
   User,
 } from "@/lib/types";
 import { createChatTitle, normaliseEmail } from "@/lib/utils";
@@ -365,7 +366,16 @@ export async function updateUserProfile(
   input: {
     name?: string;
     aiName?: string;
+    dob?: string;
+    location?: string;
+    occupation?: string;
+    bio?: string;
     memory?: string[];
+    memoryEnabled?: boolean;
+    customApiKey?: string;
+    geminiApiKey?: string;
+    openaiApiKey?: string;
+    customModels?: ModelOption[];
     email?: string;
     provider?: User["provider"];
     authUserId?: string | null;
@@ -387,7 +397,16 @@ export async function updateUserProfile(
         : user.provider,
     authUserId: input.authUserId !== undefined ? input.authUserId?.trim() || null : user.authUserId ?? null,
     aiName: typeof input.aiName === "string" ? input.aiName.trim() || DEFAULT_AI_NAME : user.aiName,
+    dob: typeof input.dob === "string" ? input.dob.trim() : user.dob,
+    location: typeof input.location === "string" ? input.location.trim() : user.location,
+    occupation: typeof input.occupation === "string" ? input.occupation.trim() : user.occupation,
+    bio: typeof input.bio === "string" ? input.bio.trim() : user.bio,
     memory: Array.isArray(input.memory) ? input.memory.map((entry) => entry.trim()).filter(Boolean).slice(0, 6) : user.memory,
+    memoryEnabled: typeof input.memoryEnabled === "boolean" ? input.memoryEnabled : user.memoryEnabled,
+    customApiKey: typeof input.customApiKey === "string" ? input.customApiKey.trim() : user.customApiKey,
+    geminiApiKey: typeof input.geminiApiKey === "string" ? input.geminiApiKey.trim() : user.geminiApiKey,
+    openaiApiKey: typeof input.openaiApiKey === "string" ? input.openaiApiKey.trim() : user.openaiApiKey,
+    customModels: Array.isArray(input.customModels) ? input.customModels : user.customModels,
     lastSeenAt: new Date().toISOString(),
   };
 
@@ -697,6 +716,8 @@ export async function upsertChat(input: {
   category?: ChatCategory;
   mode: ChatMode;
   detectedMood?: Chat["detectedMood"];
+  isPinned?: boolean;
+  folderId?: string | null;
   messages: Chat["messages"];
 }) {
   const existing = input.chatId ? await getChatForUser(input.chatId, input.userId) : null;
@@ -709,6 +730,8 @@ export async function upsertChat(input: {
         category: input.category ?? existing.category ?? "general",
         mode: input.mode,
         detectedMood: input.detectedMood ?? existing.detectedMood ?? null,
+        isPinned: input.isPinned !== undefined ? input.isPinned : existing.isPinned ?? false,
+        folderId: input.folderId !== undefined ? input.folderId : existing.folderId ?? null,
         messages: input.messages,
         updatedAt: timestamp,
       }
@@ -722,6 +745,8 @@ export async function upsertChat(input: {
         updatedAt: timestamp,
         shareId: null,
         detectedMood: input.detectedMood ?? null,
+        isPinned: input.isPinned ?? false,
+        folderId: input.folderId ?? null,
         messages: input.messages,
       };
 

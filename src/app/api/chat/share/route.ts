@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { shareChatForUser } from "@/lib/storage";
 
 export async function POST(request: Request) {

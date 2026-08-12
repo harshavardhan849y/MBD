@@ -1,3 +1,6 @@
+-- Active Database Schema for MBD AI
+-- Database engine: PostgreSQL 15+ (Supabase)
+
 create table if not exists public.mdb_users (
   id text primary key,
   auth_user_id text unique,
@@ -9,30 +12,6 @@ create table if not exists public.mdb_users (
   created_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now()
 );
-
-create table if not exists public.mdb_otp_records (
-  id text primary key,
-  email text not null,
-  code text not null,
-  purpose text not null,
-  name text,
-  created_at timestamptz not null,
-  expires_at timestamptz not null
-);
-
-create index if not exists mdb_otp_records_email_idx on public.mdb_otp_records (email);
-
-create table if not exists public.mdb_auth_limits (
-  id text primary key,
-  email text not null,
-  scope text not null,
-  attempts integer not null default 0,
-  window_started_at timestamptz not null,
-  last_attempt_at timestamptz not null,
-  blocked_until timestamptz
-);
-
-create unique index if not exists mdb_auth_limits_email_scope_idx on public.mdb_auth_limits (email, scope);
 
 create table if not exists public.mdb_sessions (
   id text primary key,
@@ -70,3 +49,39 @@ create table if not exists public.mdb_shares (
 );
 
 create index if not exists mdb_shares_chat_id_idx on public.mdb_shares (chat_id);
+
+-- Auth & OTP System Tables
+create table if not exists public.mdb_otp_records (
+  id text primary key,
+  email text not null,
+  code text not null,
+  purpose text not null default 'login',
+  name text,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+
+create index if not exists mdb_otp_records_email_idx on public.mdb_otp_records (email);
+
+create table if not exists public.mdb_auth_limits (
+  id text primary key,
+  email text not null,
+  scope text not null,
+  attempts int not null default 0,
+  window_started_at timestamptz not null default now(),
+  last_attempt_at timestamptz not null default now(),
+  blocked_until timestamptz
+);
+
+create index if not exists mdb_auth_limits_email_scope_idx on public.mdb_auth_limits (email, scope);
+
+-- Row Level Security (RLS) Enablement & Basic Policies
+alter table public.mdb_users enable row level security;
+alter table public.mdb_sessions enable row level security;
+alter table public.mdb_chats enable row level security;
+alter table public.mdb_shares enable row level security;
+alter table public.mdb_otp_records enable row level security;
+alter table public.mdb_auth_limits enable row level security;
+
+-- Basic RLS Policies (for anon/authenticated key usage; Service Role bypasses these)
+create policy "Public read for shares" on public.mdb_shares for select using (true);

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-import { startUserSession } from "@/lib/auth";
 import { createGuestUser } from "@/lib/storage";
 
 export async function POST() {
@@ -11,7 +10,7 @@ export async function POST() {
       throw new Error("MDB could not create a guest account.");
     }
 
-    await startUserSession(guest.id);
+    // Session creation is handled by Supabase-based flow; guest mode returns a temporary user object.
 
     return NextResponse.json({
       ok: true,

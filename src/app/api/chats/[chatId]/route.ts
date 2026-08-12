@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/session";
 import { isChatCategory, isChatMode } from "@/lib/mdb";
 import { deleteChatForUser, updateChatPreferences } from "@/lib/storage";
 import type { ChatCategory, ChatMode } from "@/lib/types";

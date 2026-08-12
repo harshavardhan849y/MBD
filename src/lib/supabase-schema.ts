@@ -27,50 +27,6 @@ export interface SupabaseDatabase {
         Update: Partial<SupabaseDatabase["public"]["Tables"]["mdb_users"]["Insert"]>;
         Relationships: [];
       };
-      mdb_otp_records: {
-        Row: {
-          id: string;
-          email: string;
-          code: string;
-          purpose: string;
-          name: string | null;
-          created_at: string;
-          expires_at: string;
-        };
-        Insert: {
-          id: string;
-          email: string;
-          code: string;
-          purpose: string;
-          name?: string | null;
-          created_at: string;
-          expires_at: string;
-        };
-        Update: Partial<SupabaseDatabase["public"]["Tables"]["mdb_otp_records"]["Insert"]>;
-        Relationships: [];
-      };
-      mdb_auth_limits: {
-        Row: {
-          id: string;
-          email: string;
-          scope: string;
-          attempts: number;
-          window_started_at: string;
-          last_attempt_at: string;
-          blocked_until: string | null;
-        };
-        Insert: {
-          id: string;
-          email: string;
-          scope: string;
-          attempts: number;
-          window_started_at: string;
-          last_attempt_at: string;
-          blocked_until?: string | null;
-        };
-        Update: Partial<SupabaseDatabase["public"]["Tables"]["mdb_auth_limits"]["Insert"]>;
-        Relationships: [];
-      };
       mdb_sessions: {
         Row: {
           id: string;
@@ -135,6 +91,50 @@ export interface SupabaseDatabase {
           messages?: unknown[];
         };
         Update: Partial<SupabaseDatabase["public"]["Tables"]["mdb_shares"]["Insert"]>;
+        Relationships: [];
+      };
+      mdb_otp_records: {
+        Row: {
+          id: string;
+          email: string;
+          code: string;
+          purpose: string;
+          name: string | null;
+          created_at: string;
+          expires_at: string;
+        };
+        Insert: {
+          id: string;
+          email: string;
+          code: string;
+          purpose: string;
+          name?: string | null;
+          created_at: string;
+          expires_at: string;
+        };
+        Update: Partial<SupabaseDatabase["public"]["Tables"]["mdb_otp_records"]["Insert"]>;
+        Relationships: [];
+      };
+      mdb_auth_limits: {
+        Row: {
+          id: string;
+          email: string;
+          scope: string;
+          attempts: number;
+          window_started_at: string;
+          last_attempt_at: string;
+          blocked_until: string | null;
+        };
+        Insert: {
+          id: string;
+          email: string;
+          scope: string;
+          attempts: number;
+          window_started_at: string;
+          last_attempt_at: string;
+          blocked_until?: string | null;
+        };
+        Update: Partial<SupabaseDatabase["public"]["Tables"]["mdb_auth_limits"]["Insert"]>;
         Relationships: [];
       };
     };

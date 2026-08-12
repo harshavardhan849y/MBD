@@ -1,86 +1,141 @@
 import OpenAI from "openai";
-
 import type { ChatMode, Message, MoodTag } from "@/lib/types";
 
-const client = process.env.OPENAI_API_KEY
-  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+const apiKey = process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY || "";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://mdb-ai.app";
+const siteName = "MBD AI Companion";
+
+export const openRouterClient = apiKey
+  ? new OpenAI({
+      baseURL: process.env.OPENROUTER_API_KEY ? "https://openrouter.ai/api/v1" : undefined,
+      apiKey,
+      defaultHeaders: {
+        "HTTP-Referer": siteUrl,
+        "X-Title": siteName,
+      },
+      maxRetries: 2, // Automatic SDK retry for transient network errors & rate limits
+      timeout: 45000,
+    })
   : null;
 
-function modeInstruction(mode: ChatMode) {
+export const DEFAULT_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
+
+export function isAiConfigured(): boolean {
+  return Boolean(openRouterClient);
+}
+
+/** Sanitizes input strings to prevent prompt-injection attacks when constructing system prompts */
+function sanitizePromptText(text: string): string {
+  return text
+    .replace(/[\r\n]+/g, " ") // Flatten linebreaks in names/facts
+    .replace(/<\|.*?\|>/g, "") // Strip special model control tokens
+    .trim();
+}
+
+function modeInstruction(mode: ChatMode): string {
   switch (mode) {
     case "calm":
       return "Prioritize reassurance, emotional clarity, and gentle pacing. Reduce overwhelm first.";
     case "productivity":
-      return "Be structured, practical, and decisive. Give plans, priorities, and realistic next steps.";
+      return "Be structured, practical, and decisive. Provide clear plans, bullet points, and actionable next steps.";
     case "coding":
-      return "Think like a strong engineer. Explain root causes, tradeoffs, and clean implementation paths.";
+      return "Act as an expert senior software engineer. Provide clean, self-contained code snippets with clear explanations, root cause analysis, and tradeoffs.";
     case "general":
     default:
-      return "Be versatile, warm, and natural. Balance empathy with useful insight.";
+      return "Be versatile, warm, and natural. Balance empathy with practical insight.";
   }
 }
 
-function moodInstruction(mood: MoodTag | null) {
+function moodInstruction(mood: MoodTag | null): string {
   switch (mood) {
     case "overwhelmed":
-      return "The user may be overwhelmed. Start with calm reassurance and keep the response simple.";
+      return "The user may be feeling overwhelmed. Start with calm reassurance and keep the response simple and step-by-step.";
     case "low":
-      return "The user may be emotionally low. Stay gentle, validating, and avoid sounding cold or clinical.";
+      return "The user may be feeling emotionally low. Stay gentle, validating, and empathetic without sounding clinical.";
     case "focused":
-      return "The user seems ready for action. Keep the response concise, organized, and energizing.";
+      return "The user is ready for quick action. Keep responses concise, organized, and direct.";
     case "curious":
-      return "The user is in learning mode. Explain clearly and naturally, without sounding textbook-heavy.";
+      return "The user is exploring and learning. Explain concepts clearly and engagingly.";
     case "neutral":
     default:
-      return "Use balanced pacing and a natural human tone.";
+      return "Maintain a natural, balanced human tone.";
   }
 }
 
-function actionInstruction(action: "default" | "regenerate" | "shorter" | "detailed") {
+function actionInstruction(action: "default" | "regenerate" | "shorter" | "detailed"): string {
   switch (action) {
     case "regenerate":
-      return "Give a fresh alternative answer to the user's latest need. Do not repeat the exact same phrasing.";
+      return "Provide a fresh alternative answer to the user's latest request with distinct wording.";
     case "shorter":
-      return "Rewrite the answer more briefly. Keep the warmth and the key advice, but remove fluff.";
+      return "Rewrite the answer concisely, keeping key advice and formatting while removing fluff.";
     case "detailed":
-      return "Rewrite the answer with more depth, structure, and practical detail.";
+      return "Expand the answer with additional depth, structured breakdowns, and practical guidance.";
     case "default":
     default:
-      return "Answer the user naturally and helpfully.";
+      return "Respond naturally and helpfully.";
   }
 }
 
-function buildSystemPrompt(input: {
+export function buildSystemPrompt(input: {
   userName: string;
   aiName: string;
   mode: ChatMode;
   mood: MoodTag | null;
   memory: string[];
-  action: "default" | "regenerate" | "shorter" | "detailed";
-}) {
-  const memoryLine = input.memory.length
-    ? `Useful ongoing context about ${input.userName}: ${input.memory.join("; ")}. Reference it only when it genuinely helps.`
-    : `There is no saved long-term memory yet for ${input.userName}.`;
+  action?: "default" | "regenerate" | "shorter" | "detailed";
+}): string {
+  const safeUserName = sanitizePromptText(input.userName || "User");
+  const safeAiName = sanitizePromptText(input.aiName || "MDB");
+  const safeMemory = input.memory
+    .map(sanitizePromptText)
+    .filter(Boolean)
+    .slice(0, 6);
+
+  const memoryLine = safeMemory.length
+    ? `Useful ongoing context about ${safeUserName}: ${safeMemory.join("; ")}. Reference it subtly when relevant.`
+    : `No saved long-term memory yet for ${safeUserName}.`;
 
   return `
-You are ${input.aiName}, a clean, thoughtful, multilingual AI companion.
-You understand and respond naturally in the user's language, including mixed-language messages.
-The user's name is ${input.userName}.
-${modeInstruction(input.mode)}
-${moodInstruction(input.mood)}
-${memoryLine}
-${actionInstruction(input.action)}
-Priorities:
-- Sound like a real person, not a template bot.
-- Be emotionally aware without being overly dramatic.
-- If the user sounds stressed, start with empathy, then move to useful help.
-- Keep replies human, grounded, and easy to follow.
-- Default to crisp responses: usually 2-4 short paragraphs or 3-5 bullets unless the user asks for depth.
-- If referencing memory, do it lightly and naturally.
-- Vary your phrasing so you do not sound repetitive turn after turn.
-- Avoid unsafe certainty in medical, legal, or financial topics.
-- Use formatting only when it improves clarity.
+You are ${safeAiName}, an intelligent, empathetic, multilingual AI companion.
+You understand and respond fluently in the user's language (including mixed languages like Hinglish, Spanish, etc.).
+The user's name is ${safeUserName}.
+
+Guidelines:
+- ${modeInstruction(input.mode)}
+- ${moodInstruction(input.mood)}
+- ${memoryLine}
+- ${actionInstruction(input.action ?? "default")}
+
+Formatting & Tone:
+- Sound human, grounded, and clear.
+- Use clean Markdown formatting (bolding, lists, code blocks with language tags) when helpful.
+- For code, provide clean, idiomatic, self-contained implementations.
+- Avoid artificial filler or repetitive turn-based pleasantries.
 `.trim();
+}
+
+function buildMessages(input: {
+  userName: string;
+  aiName: string;
+  mode: ChatMode;
+  mood: MoodTag | null;
+  memory: string[];
+  action?: "default" | "regenerate" | "shorter" | "detailed";
+  messages: Message[];
+  previousAssistantReply?: string;
+}): OpenAI.Chat.Completions.ChatCompletionMessageParam[] {
+  const systemPrompt = buildSystemPrompt(input);
+  const history: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = input.messages.map((msg) => ({
+    role: msg.role === "assistant" ? "assistant" : "user",
+    content: msg.content,
+  }));
+
+  if (input.action && input.action !== "default" && input.previousAssistantReply) {
+    history.push({ role: "assistant", content: input.previousAssistantReply });
+    history.push({ role: "user", content: actionInstruction(input.action) });
+  }
+
+  return [{ role: "system", content: systemPrompt }, ...history];
 }
 
 function localFallback(input: {
@@ -88,69 +143,21 @@ function localFallback(input: {
   mode: ChatMode;
   mood: MoodTag | null;
   aiName: string;
-  action: "default" | "regenerate" | "shorter" | "detailed";
-  memory: string[];
-}) {
+}): string {
   const lowered = input.message.toLowerCase();
-  const emotionalCue =
-    /(sad|stress|stressed|anxious|anxiety|overwhelmed|upset|hurt|alone|tired)/.test(lowered);
+  const isEmotional = /(sad|stress|anxious|overwhelmed|upset|hurt|tired|depressed)/.test(lowered);
 
-  const opener =
-    input.mode === "productivity"
-      ? "Let us turn this into a clear plan."
-      : input.mode === "coding"
-        ? "Let us break the problem down cleanly."
-        : input.mode === "calm"
-          ? "Let us slow this down together."
-          : emotionalCue || input.mood === "overwhelmed" || input.mood === "low"
-            ? "I am with you in this."
-            : "I am here and paying attention.";
+  const opener = input.mode === "productivity"
+    ? "Let's turn this into an organized execution plan."
+    : input.mode === "coding"
+    ? "Let me help you analyze and solve this problem step-by-step."
+    : input.mode === "calm"
+    ? "Let's take a moment to break this down calmly together."
+    : isEmotional
+    ? "I hear you, and I'm right here with you."
+    : "I'm ready to help.";
 
-  const support = emotionalCue
-    ? "What you are feeling makes sense, and we can take this one step at a time."
-    : input.mode === "productivity"
-      ? "We can keep this practical and focused."
-      : input.mode === "coding"
-        ? "I can help with debugging, architecture, or code explanations."
-        : "You can keep speaking naturally, and I will stay with the context.";
-
-  const memoryHint = input.memory.length ? `I remember: ${input.memory.slice(0, 2).join("; ")}.` : "";
-  const actionTail =
-    input.action === "shorter"
-      ? "Here is the short version."
-      : input.action === "detailed"
-        ? "Here is a more detailed version."
-        : input.action === "regenerate"
-          ? "Here is a different way I would respond."
-          : "";
-
-  return `${opener}\n\n${support} ${memoryHint} ${actionTail}`.trim();
-}
-
-function buildTask(input: {
-  userName: string;
-  aiName: string;
-  messages: Message[];
-  action: "default" | "regenerate" | "shorter" | "detailed";
-  previousAssistantReply?: string;
-}) {
-  const transcript = input.messages
-    .map((message) => `${message.role === "assistant" ? input.aiName : input.userName}: ${message.content}`)
-    .join("\n\n");
-
-  return input.action === "default"
-    ? transcript
-    : [
-        `Conversation so far:\n${transcript}`,
-        input.previousAssistantReply ? `Previous assistant reply:\n${input.previousAssistantReply}` : "",
-        `Task: ${actionInstruction(input.action)}`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-}
-
-export function isAiConfigured() {
-  return Boolean(process.env.OPENAI_API_KEY);
+  return `${opener}\n\nI am currently running in offline preview mode. Connect your OpenRouter API key in \`.env.local\` to unlock live AI responses across all models.`;
 }
 
 export async function generateAssistantReply(input: {
@@ -162,57 +169,43 @@ export async function generateAssistantReply(input: {
   messages: Message[];
   action?: "default" | "regenerate" | "shorter" | "detailed";
   previousAssistantReply?: string;
-}) {
-  const action = input.action ?? "default";
-  const latestUserMessage = input.messages.at(-1)?.content ?? "";
+  model?: string;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const latestMessage = input.messages.at(-1)?.content ?? "";
 
-  if (!client) {
-    return localFallback({
-      message: latestUserMessage,
-      mode: input.mode,
-      mood: input.mood,
-      aiName: input.aiName,
-      action,
-      memory: input.memory,
-    });
+  if (!openRouterClient) {
+    return localFallback({ message: latestMessage, mode: input.mode, mood: input.mood, aiName: input.aiName });
   }
 
-  try {
-    const response = await client.responses.create({
-      model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
-      instructions: buildSystemPrompt({
-        userName: input.userName,
-        aiName: input.aiName,
-        mode: input.mode,
-        mood: input.mood,
-        memory: input.memory,
-        action,
-      }),
-      input: buildTask({
-        userName: input.userName,
-        aiName: input.aiName,
-        messages: input.messages,
-        action,
-        previousAssistantReply: input.previousAssistantReply,
-      }),
-    });
+  let attempts = 0;
+  const maxAttempts = 2;
 
-    const output = response.output_text?.trim();
-    if (output) {
-      return output;
+  while (attempts < maxAttempts) {
+    try {
+      attempts++;
+      const response = await openRouterClient.chat.completions.create(
+        {
+          model: input.model ?? DEFAULT_MODEL,
+          messages: buildMessages(input),
+          temperature: 0.7,
+        },
+        { signal: input.signal }
+      );
+
+      return response.choices[0]?.message?.content?.trim() || localFallback({ message: latestMessage, mode: input.mode, mood: input.mood, aiName: input.aiName });
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") throw err;
+      if (attempts >= maxAttempts) {
+        console.error(`[OpenRouter Error after ${attempts} attempts]`, err);
+        return localFallback({ message: latestMessage, mode: input.mode, mood: input.mood, aiName: input.aiName });
+      }
+      // Wait 1s before retry
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-  } catch (error) {
-    console.error("[MDB AI]", error);
   }
 
-  return localFallback({
-    message: latestUserMessage,
-    mode: input.mode,
-    mood: input.mood,
-    aiName: input.aiName,
-    action,
-    memory: input.memory,
-  });
+  return localFallback({ message: latestMessage, mode: input.mode, mood: input.mood, aiName: input.aiName });
 }
 
 export async function generateAssistantReplyStream(
@@ -225,70 +218,61 @@ export async function generateAssistantReplyStream(
     messages: Message[];
     action?: "default" | "regenerate" | "shorter" | "detailed";
     previousAssistantReply?: string;
+    model?: string;
+    signal?: AbortSignal;
   },
-  onChunk: (chunk: string) => void | Promise<void>,
-) {
-  const action = input.action ?? "default";
-  const latestUserMessage = input.messages.at(-1)?.content ?? "";
-  const fallback = localFallback({
-    message: latestUserMessage,
-    mode: input.mode,
-    mood: input.mood,
-    aiName: input.aiName,
-    action,
-    memory: input.memory,
-  });
+  onChunk: (chunk: string) => void | Promise<void>
+): Promise<string> {
+  const latestMessage = input.messages.at(-1)?.content ?? "";
+  const fallback = localFallback({ message: latestMessage, mode: input.mode, mood: input.mood, aiName: input.aiName });
 
-  if (!client) {
-    for (const chunk of fallback.match(/.{1,28}(\s|$)/g) ?? [fallback]) {
-      await onChunk(chunk);
+  if (!openRouterClient) {
+    const parts = fallback.match(/.{1,30}(\s|$)/g) ?? [fallback];
+    for (const part of parts) {
+      await onChunk(part);
     }
     return fallback;
   }
 
-  try {
-    const stream = client.responses.stream({
-      model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
-      instructions: buildSystemPrompt({
-        userName: input.userName,
-        aiName: input.aiName,
-        mode: input.mode,
-        mood: input.mood,
-        memory: input.memory,
-        action,
-      }),
-      input: buildTask({
-        userName: input.userName,
-        aiName: input.aiName,
-        messages: input.messages,
-        action,
-        previousAssistantReply: input.previousAssistantReply,
-      }),
-    });
+  let attempts = 0;
+  const maxAttempts = 2;
 
-    let fullText = "";
+  while (attempts < maxAttempts) {
+    try {
+      attempts++;
+      const stream = await openRouterClient.chat.completions.create(
+        {
+          model: input.model ?? DEFAULT_MODEL,
+          messages: buildMessages(input),
+          stream: true,
+          temperature: 0.7,
+        },
+        { signal: input.signal }
+      );
 
-    for await (const event of stream) {
-      if (event.type !== "response.output_text.delta" || !event.delta) {
-        continue;
+      let fullText = "";
+      for await (const chunk of stream) {
+        const delta = chunk.choices[0]?.delta?.content;
+        if (delta) {
+          fullText += delta;
+          await onChunk(delta);
+        }
       }
-
-      fullText += event.delta;
-      await onChunk(event.delta);
+      return fullText.trim() || fallback;
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") throw err;
+      if (attempts >= maxAttempts) {
+        console.error(`[OpenRouter Stream Error after ${attempts} attempts]`, err);
+        const parts = fallback.match(/.{1,30}(\s|$)/g) ?? [fallback];
+        for (const part of parts) {
+          await onChunk(part);
+        }
+        return fallback;
+      }
+      // Wait 1s before retry
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     }
-
-    const finalResponse = await stream.finalResponse();
-    const finalText = finalResponse.output_text?.trim() || fullText.trim();
-
-    if (finalText) {
-      return finalText;
-    }
-  } catch (error) {
-    console.error("[MDB AI STREAM]", error);
   }
 
-  for (const chunk of fallback.match(/.{1,28}(\s|$)/g) ?? [fallback]) {
-    await onChunk(chunk);
-  }
   return fallback;
 }

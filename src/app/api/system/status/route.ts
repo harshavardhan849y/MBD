@@ -16,10 +16,9 @@ export async function GET() {
         supabaseConfigured: isSupabaseConfigured(),
       },
       storage: {
-        mode: isServerSupabaseStorageEnabled() ? "supabase" : "local",
+        mode: isServerSupabaseStorageEnabled() ? "supabase" : "unconfigured",
         supabaseUrlConfigured: Boolean(serverSupabase.url),
         serviceRoleConfigured: Boolean(serverSupabase.serviceRoleKey),
-        storageToggleEnabled: serverSupabase.storageEnabled,
       },
     });
   } catch (error) {

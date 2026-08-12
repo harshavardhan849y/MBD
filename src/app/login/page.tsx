@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 
 import { AuthCard } from "@/components/auth-card";
-import { getCurrentUser } from "@/lib/auth";
+import { LandingPage } from "@/components/landing-page";
+import { getCurrentUser } from "@/lib/session";
 
 interface LoginPageProps {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -18,10 +19,16 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const prompt = typeof query.prompt === "string" ? query.prompt : undefined;
 
   return (
-    <main className="relative h-[100dvh] overflow-hidden flex items-center justify-center px-4">
-      <div className="orb orb-a left-[-5rem] top-10 h-40 w-40 opacity-60" />
-      <div className="orb orb-b bottom-0 right-[-2rem] h-44 w-44 opacity-55" />
-      <AuthCard mode="login" initialPrompt={prompt} />
-    </main>
+    <div className="relative min-h-screen w-full overflow-hidden">
+      {/* Full Visible Landing Page Background */}
+      <div className="absolute inset-0 pointer-events-none select-none">
+        <LandingPage />
+      </div>
+
+      {/* Glassmorphism Transparent Overlay & Spacious Modal Card */}
+      <main className="relative z-10 flex h-[100dvh] items-center justify-center px-4 bg-black/25 backdrop-blur-[6px]">
+        <AuthCard mode="login" initialPrompt={prompt} />
+      </main>
+    </div>
   );
 }

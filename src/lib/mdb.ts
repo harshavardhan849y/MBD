@@ -1,6 +1,6 @@
 import type { ChatCategory, ChatMode, MoodTag } from "@/lib/types";
 
-export const DEFAULT_AI_NAME = "MDB";
+export const DEFAULT_AI_NAME = "MBD AI";
 
 export const chatModeOptions: Array<{
   value: ChatMode;

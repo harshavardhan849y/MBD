@@ -1,109 +1,68 @@
 import { NextResponse } from "next/server";
-
-import { startUserSession } from "@/lib/auth";
-import {
-  clearOtpVerificationFailures,
-  consumeOtp,
-  createUser,
-  findUserByEmail,
-  getOtpVerificationThrottle,
-  registerOtpVerificationFailure,
-} from "@/lib/storage";
-import type { AuthMode } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import { findUserByAuthUserId, findUserByEmail, createUser, updateUserProfile } from "@/lib/storage";
 import { normaliseEmail } from "@/lib/utils";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as {
-      email?: string;
-      code?: string;
-      mode?: AuthMode;
-    };
+    const body = await request.json();
     const email = normaliseEmail(body.email ?? "");
     const code = body.code?.trim() ?? "";
-    const mode = body.mode === "signup" ? "signup" : "login";
 
     if (!email || !code) {
       return NextResponse.json({ error: "Email and OTP code are required." }, { status: 400 });
     }
 
-    const throttle = await getOtpVerificationThrottle(email);
+    const supabase = await createClient();
 
-    if (!throttle.allowed) {
-      const retryIn = Math.max(1, throttle.retryAfterSeconds);
-      return NextResponse.json(
-        { error: `Too many incorrect attempts. Try again in ${retryIn}s.`, retryAfterSeconds: retryIn },
-        { status: 429 },
-      );
-    }
-
-    const otp = await consumeOtp({
+    // Verify the OTP. If successful, the server client automatically sets 
+    // the secure HTTP-only session cookies via the middleware/client config.
+    const { data: authData, error: authError } = await supabase.auth.verifyOtp({
       email,
-      code,
-      purpose: mode,
+      token: code,
+      type: "email",
     });
 
-    if (!otp) {
-      const failureState = await registerOtpVerificationFailure(email);
+    if (authError || !authData.user) {
+      console.error("[OTP Verify Error]:", authError?.message);
+      return NextResponse.json({ error: "Invalid or expired OTP." }, { status: 401 });
+    }
 
-      if (failureState.blocked) {
-        return NextResponse.json(
-          {
-            error: `Too many incorrect attempts. Try again in ${Math.max(1, failureState.retryAfterSeconds)}s.`,
-            retryAfterSeconds: failureState.retryAfterSeconds,
-          },
-          { status: 429 },
-        );
+    // Sync Supabase Auth User with your application's Database User profile
+    let dbUser = await findUserByAuthUserId(authData.user.id);
+
+    if (!dbUser) {
+      // Fallback: Check if they existed in your DB prior to the Supabase migration
+      dbUser = await findUserByEmail(email);
+      
+      if (dbUser) {
+        // Link the old account to the new Supabase Auth ID
+        await updateUserProfile(dbUser.id, { authUserId: authData.user.id });
+      } else {
+        // Create a new app user profile
+        dbUser = await createUser({
+          email,
+          name: authData.user.user_metadata?.name || email.split("@")[0] || "MDB User",
+          authUserId: authData.user.id,
+          provider: "email",
+        });
       }
-
-      return NextResponse.json(
-        {
-          error:
-            failureState.attemptsRemaining > 0
-              ? `That OTP is invalid or expired. ${failureState.attemptsRemaining} attempt${failureState.attemptsRemaining === 1 ? "" : "s"} left before a temporary lock.`
-              : "That OTP is invalid or expired. Please request a fresh one.",
-        },
-        { status: 400 },
-      );
     }
 
-    await clearOtpVerificationFailures(email);
-
-    let user = await findUserByEmail(email);
-
-    if (mode === "signup") {
-      if (user) {
-        return NextResponse.json(
-          { error: "That email already belongs to an MDB account. Try logging in." },
-          { status: 409 },
-        );
-      }
-
-      user = await createUser({
-        email,
-        name: email.split("@")[0] || "MDB User",
-      });
+    if (!dbUser) {
+      return NextResponse.json({ error: "Failed to sync user profile." }, { status: 500 });
     }
-
-    if (!user) {
-      return NextResponse.json(
-        { error: "MDB could not find your account. Please sign up first." },
-        { status: 404 },
-      );
-    }
-
-    await startUserSession(user.id);
 
     return NextResponse.json({
       ok: true,
       user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
+        id: dbUser.id, // Returning your App DB ID to maintain contract with frontend
+        name: dbUser.name,
+        email: dbUser.email,
       },
     });
   } catch (error) {
-    console.error("[MDB OTP verify]", error);
-    return NextResponse.json({ error: "MDB could not verify that OTP." }, { status: 500 });
+    console.error("[OTP Verify Exception]:", error);
+    return NextResponse.json({ error: "Internal server error." }, { status: 500 });
   }
 }
